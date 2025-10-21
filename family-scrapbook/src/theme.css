@@ -1,0 +1,5 @@
+:root {
+  --brand: 11 91 211; /* #0b5bd3 */
+}
+
+a { color: rgb(var(--brand)); }
