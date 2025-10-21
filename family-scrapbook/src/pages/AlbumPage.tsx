@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import type { Entry } from '../types';
-import { listEntriesByAlbum, createEntry, createObjectUrlForMedia } from '../data/db';
+import { listEntriesByAlbum, createEntry, createObjectUrlForMedia, getMedia } from '../data/db';
 import ImagePicker from '../components/ImagePicker';
 
 export default function AlbumPage() {
@@ -13,6 +13,7 @@ export default function AlbumPage() {
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [tagsText, setTagsText] = useState('');
   const [selectedImageUrl, setSelectedImageUrl] = useState<string | null>(null);
+  const [selectedMediaId, setSelectedMediaId] = useState<string | null>(null);
 
   const canCreate = useMemo(() => !!albumId && (title.trim() || text.trim()), [albumId, title, text]);
 
@@ -25,12 +26,14 @@ export default function AlbumPage() {
     ev.preventDefault();
     if (!albumId || !canCreate) return;
     const tags = tagsText.split(',').map((t) => t.trim()).filter(Boolean);
-    const e = await createEntry({ albumId, title: title || undefined, text: text || undefined, date, tags, mediaIds: [] });
+    const mediaIds = selectedMediaId ? [selectedMediaId] : [];
+    const e = await createEntry({ albumId, title: title || undefined, text: text || undefined, date, tags, mediaIds });
     setEntries((prev) => [e, ...prev]);
     setTitle('');
     setText('');
     setTagsText('');
     setSelectedImageUrl(null);
+    setSelectedMediaId(null);
   }
 
   return (
@@ -56,7 +59,7 @@ export default function AlbumPage() {
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">Image (optional)</label>
-          <ImagePicker onPicked={(media) => setSelectedImageUrl(createObjectUrlForMedia(media))} />
+          <ImagePicker onPicked={(media) => { setSelectedImageUrl(createObjectUrlForMedia(media)); setSelectedMediaId(media.id); }} />
           {selectedImageUrl && (
             <div className="mt-2">
               <img src={selectedImageUrl} alt="Selected" className="max-h-48 rounded border" />
@@ -72,6 +75,9 @@ export default function AlbumPage() {
         {entries.map((e) => (
           <li key={e.id} className="rounded border bg-white dark:bg-gray-800 p-4">
             <div className="flex items-start gap-3">
+              {e.mediaIds && e.mediaIds.length > 0 && (
+                <MediaThumb id={e.mediaIds[0]} />
+              )}
               <div className="flex-1">
                 <div className="font-medium">{e.title || 'Untitled entry'} <span className="text-xs text-gray-500">{new Date(e.date).toLocaleDateString()}</span></div>
                 {e.text && <div className="text-sm whitespace-pre-wrap mt-1">{e.text}</div>}
@@ -92,4 +98,16 @@ export default function AlbumPage() {
       </ul>
     </div>
   );
+}
+
+function MediaThumb({ id }: { id: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    void (async () => {
+      const media = await getMedia(id);
+      if (media) setUrl(createObjectUrlForMedia(media));
+    })();
+  }, [id]);
+  if (!url) return null;
+  return <img src={url} alt="Entry media" className="w-24 h-24 object-cover rounded border" />;
 }
